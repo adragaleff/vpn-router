@@ -54,18 +54,6 @@ button:disabled { opacity: .55; cursor: default; }
 .add input { flex: 1; }
 .vpnbar { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
 .vpnbar span { color: var(--muted); font-size: 13px; flex: 1; }
-#device-panel .device-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
-#device-panel select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; max-width: 100%; }
-#device-panel input[type=text] { flex: 1 1 170px; }
-#device-panel .device-list { display: grid; gap: 8px; }
-#device-panel .device-item { border-top: 1px solid var(--line); padding-top: 8px; }
-#device-panel .device-item > button { margin-left: auto; }
-#device-panel .device-mode { border-left: 4px solid; padding-left: 6px; font-weight: 600; }
-#device-panel .global { border-color: var(--accent); }
-#device-panel .custom { border-color: #9333ea; }
-#device-panel .full { border-color: #ea580c; }
-#device-panel .direct { border-color: var(--ok); }
-#device-panel label { display: block; margin-top: 8px; }
 
 html { scroll-behavior: smooth; }
 body { background: radial-gradient(ellipse at 75% 0%, #142742 0%, transparent 55%), var(--bg); }
@@ -90,24 +78,16 @@ h2 { text-transform: none; color: var(--text); letter-spacing: 0; font-weight: 7
 #traffic-chart { width: 100%; height: 144px; display: block; margin-top: 6px; }
 #tunnel-active { font-size: 24px; font-weight: 750; overflow-wrap: anywhere; margin: 14px 0 6px; }
 #status { color: var(--muted); }
-.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.metrics { display: grid; grid-template-columns: 1fr; margin: 14px 0; }
 .metrics > div { background: #1b2537; padding: 10px; border-radius: 10px; }
 .metrics strong { display: block; font-size: 19px; }
 button { color: #0e2531; }
-input[type=text], textarea, #device-panel select { background: #1b2537; }
-#device-panel .device-item, .device-table-head { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(115px, 1fr) minmax(105px, .7fr) minmax(120px, 1fr) auto; gap: 12px; align-items: center; }
-.device-table-head { color: var(--muted); font-size: 12px; margin: 17px 0 2px; padding: 0 2px; }
-.device-label { min-width: 0; overflow-wrap: anywhere; }
-.device-label small { display: block; color: var(--muted); }
+input[type=text], textarea { background: #1b2537; }
 .device-mono { font-family: ui-monospace, Consolas, monospace; }
-.device-reachable { color: var(--ok); }
 @media (max-width: 820px) {
   main { padding: 22px 15px 95px; }
   .top { padding: 12px 15px; flex-wrap: wrap; }
   .overview { grid-template-columns: 1fr; gap: 0; }
-  .device-table-head { display: none; }
-  #device-panel .device-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-  #device-panel .device-item > button { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
@@ -116,7 +96,7 @@ input[type=text], textarea, #device-panel select { background: #1b2537; }
 <header>
   <div class="top">
     <div class="brand"><span class="mark" aria-hidden="true">↗</span><div>VPN Router<small>Домашний шлюз</small></div></div>
-    <nav aria-label="Разделы"><a href="#overview">Обзор</a><a href="#traffic">Трафик</a><a href="#device-panel">Маршруты</a><a href="#configuration">Настройки</a></nav>
+    <nav aria-label="Разделы"><a href="#overview">Обзор</a><a href="#traffic">Трафик</a><a href="#configuration">Настройки</a></nav>
     <span class="hint device-mono" id="gateway-host"></span>
   </div>
 </header>
@@ -129,7 +109,7 @@ input[type=text], textarea, #device-panel select { background: #1b2537; }
       <div id="tunnel-active">—</div>
       <div class="metrics">
         <div><span class="hint">Задержка</span><strong id="tunnel-delay">—</strong></div>
-        <div><span class="hint">Устройств с CUSTOM / FULL VPN</span><strong id="tunnel-policies">—</strong></div>
+
       </div>
       <a href="#configuration">Настройки VPN</a>
     </section>
@@ -141,48 +121,6 @@ input[type=text], textarea, #device-panel select { background: #1b2537; }
     </section>
   </div>
 
-  <section class="card" id="device-panel">
-    <h2>Маршруты устройств</h2>
-    <div class="device-row">
-      <input type="text" id="device-search" placeholder="Имя, IP или MAC" aria-label="Поиск устройств">
-      <select id="device-filter" aria-label="Фильтр по режиму">
-        <option value="">Все режимы</option><option>GLOBAL</option><option>CUSTOM</option><option>DIRECT</option><option>FULL VPN</option>
-      </select>
-      <button class="ghost" id="device-refresh">Обновить</button>
-      <button class="ghost" id="device-new">Добавить</button>
-    </div>
-    <div class="device-row" id="device-counts"></div>
-    <p class="hint" id="device-capability"></p>
-    <div class="device-table-head" aria-hidden="true"><span>Устройство</span><span>IP-адрес</span><span>Маршрут</span><span>Состояние</span><span></span></div>
-    <div class="device-list" id="device-list"></div>
-    <form id="device-editor" hidden>
-      <h3 id="device-editor-title">Политика устройства</h3>
-      <label>Имя<input type="text" id="device-name" maxlength="100"></label>
-      <label>IPv4<input type="text" id="device-ip" required></label>
-      <label>MAC<input type="text" id="device-mac" maxlength="17"></label>
-      <label>Режим
-        <select id="device-mode"><option>GLOBAL</option><option>CUSTOM</option><option>DIRECT</option><option disabled>FULL VPN</option></select>
-      </label>
-      <div id="device-custom" hidden>
-        <label><input type="checkbox" id="device-inherit"> Наследовать глобальные правила</label>
-        <label>Индивидуальные правила
-          <textarea id="device-rules" spellcheck="false" placeholder="PROXY example.org&#10;DIRECT =video.example.org"></textarea>
-        </label>
-        <p class="hint">По одному правилу на строку. <code>example.org</code> включает поддомены, <code>=example.org</code> означает точное совпадение.</p>
-        <label>Скопировать правила из <select id="device-copy"></select></label>
-      </div>
-      <p class="hint">Политика привязана к IPv4. Закрепите адрес в DHCP роутера.</p>
-      <div class="device-row">
-        <button type="submit">Сохранить</button>
-        <button class="ghost" type="button" id="device-cancel">Отмена</button>
-        <button class="ghost danger" type="button" id="device-delete">Удалить политику</button>
-      </div>
-    </form>
-    <div class="device-row">
-      <span class="hint" id="device-status" role="status"></span>
-      <button class="ghost" id="device-rollback" disabled>Откатить политики</button>
-    </div>
-  </section>
   <section id="configuration"><h2>Настройки маршрутизации</h2>
   <div class="card" id="vpncard" hidden>
     <h2>VPN-серверы</h2>
@@ -433,7 +371,6 @@ $("apply").addEventListener("click", async () => {
 load(true).catch(() => setMsg("Не удалось загрузить состояние", "err"));
 setInterval(() => load(false).catch(() => {}), 3000);
 </script>
-<script src="/devices.js" defer></script>
 <script src="/dashboard.js" defer></script>
 </body>
 </html>

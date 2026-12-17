@@ -4,7 +4,6 @@ Description=Watch VPN Router policy files
 [Path]
 PathChanged=/var/lib/sbui/selection.json
 PathChanged=/var/lib/sbui/vpn.json
-PathChanged=/var/lib/sbui/devices.json
 Unit=sbui-apply.service
 
 [Install]

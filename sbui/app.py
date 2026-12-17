@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny LAN-only web UI for the sing-box gateway: which services go through the VPN
-VPN servers and device routing.
-
-Runs unprivileged as user `sbui`. It only writes /var/lib/sbui/selection.json and
-/var/lib/sbui/vpn.json; sbui-apply.path picks the change up and applies it as root.
-VPN secrets (uuid, passwords) never leave the box: the browser gets masks.
-"""
+"""LAN WebUI for global domain rules and upstream VPN server settings."""
 import base64
 import hmac
 import json
@@ -19,7 +13,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I не кладёт каталог скрипта в sys.path
-import devices
+import state
 import vpnlib  # noqa: E402
 
 LISTEN = (os.environ.get("SBUI_LISTEN", "127.0.0.1"), int(os.environ.get("SBUI_PORT", "8090")))
@@ -165,14 +159,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             with open(INDEX, "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
-        if self.path in ("/devices.js", "/dashboard.js"):
-            with open("/opt/sbui" + self.path, "rb") as f:
+        if self.path == "/dashboard.js":
+            with open("/opt/sbui/dashboard.js", "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
-        if self.path == "/api/devices":
-            try:
-                return self.send(200, devices.state())
-            except (OSError, ValueError):
-                return self.send(500, {"error": "Не удалось прочитать политики устройств"})
         if self.path == "/api/state":
             return self.send(200, {
                 "catalog": read_json(CATALOG, {"groups": [], "services": []}),
@@ -181,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 "status": read_json(STATUS, None),
                 "channels": channels(),
                 "now": int(time.time()),
-                "lan": str(devices.LAN),
+                "lan": os.environ.get("SBUI_LAN", ""),
             })
         self.send(404, {"error": "not found"})
 
@@ -219,25 +208,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         routes = {"/api/selection": self.post_selection, "/api/vpn": self.post_vpn,
-                  "/api/vpn/parse": self.post_parse, "/api/vpn/active": self.post_active,
-                  "/api/devices": self.post_devices, "/api/devices/rollback": self.post_devices}
+                  "/api/vpn/parse": self.post_parse, "/api/vpn/active": self.post_active}
         handler = routes.get(self.path)
         if handler is None:
             return self.send(404, {"error": "not found"})
         body = self.read_body()
         if body is not None:
             handler(body)
-
-    def post_devices(self, body):
-        try:
-            revision = devices.update(body, rollback=self.path.endswith("/rollback"))
-        except ValueError as exc:
-            return self.send(400, {"error": str(exc)})
-        except RuntimeError as exc:
-            return self.send(409, {"error": str(exc)})
-        except OSError:
-            return self.send(500, {"error": "Не удалось сохранить политики устройств"})
-        return self.send(200, {"ok": True, "revision": revision})
 
     def post_selection(self, body):
         ids = {s["id"] for s in read_json(CATALOG, {"services": []})["services"]}
@@ -253,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
 
         new = {"services": services, "custom_domains": domains[:500]}
         audit(self.client_address[0], "selection", selection_changes(read_json(SELECTION, {}), new))
-        devices.save(SELECTION, new)
+        state.save(SELECTION, new)
         self.send(200, {"ok": True, "requested_at": int(time.time())})
 
     def post_parse(self, body):
@@ -278,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
         if errors:
             return self.send(400, {"error": "; ".join(errors[:5])})
         audit(self.client_address[0], "vpn", vpnlib.describe_changes(old_vpn, vpn))
-        devices.save(VPN, vpn, mode=0o600)
+        state.save(VPN, vpn, mode=0o600)
         self.send(200, {"ok": True, "requested_at": int(time.time())})
 
     def post_active(self, body):

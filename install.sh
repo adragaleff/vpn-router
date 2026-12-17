@@ -44,7 +44,12 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 binary=$(command -v sing-box || true)
 [[ -n $binary ]] || { echo "Install sing-box 1.14 before running this installer." >&2; exit 1; }
-app=(app.py generate.py vpnlib.py devices.py index.html devices.js dashboard.js catalog.json)
+app=(app.py generate.py vpnlib.py state.py index.html dashboard.js catalog.json)
+obsolete=(/opt/sbui/devices.py /opt/sbui/devices.js)
+legacy=0
+for path in "${obsolete[@]}"; do
+    if [[ -e $path || -L $path ]]; then legacy=1; fi
+done
 units=(sbui.service sbui-apply.service sbui-apply.path sbui-update.service sbui-update.timer)
 python3 "$src/prepare.py" "$stage" "$binary" "${SBUI_PORT:-8090}"
 # Reuse local settings on upgrades. Only source a file writable by root.
@@ -75,7 +80,7 @@ fi
 
 backup=$(mktemp -d /var/backups/sbui-install-XXXXXXXX)
 declare -a snapshot=() missing=()
-for path in "${app[@]/#/opt/sbui/}" /opt/sbui/{VERSION,update.sh} \
+for path in "${app[@]/#/opt/sbui/}" "${obsolete[@]}" /opt/sbui/{VERSION,update.sh} \
             "${units[@]/#/etc/systemd/system/}" /etc/sbui/{runtime.env,web-password} \
             /var/lib/sbui/{clash_secret,selection.json}; do
     if [[ -e $path || -L $path ]]; then snapshot+=("${path#/}"); else missing+=("$path"); fi
@@ -128,6 +133,7 @@ install -d -o sbui -g sbui -m 0750 /var/lib/sbui
 for file in "${app[@]}"; do install -m 0644 "$stage/$file" "/opt/sbui/$file"; done
 for unit in "${units[@]}"; do install -m 0644 "$src/systemd/$unit" "/etc/systemd/system/$unit"; done
 install -m 0755 "$src/update.sh" /opt/sbui/update.sh
+rm -f -- "${obsolete[@]}"
 if [[ ! -e /etc/sbui/runtime.env ]]; then install -m 0640 "$stage/runtime.env" /etc/sbui/runtime.env; fi
 if [[ ! -e /etc/sbui/web-password ]]; then install -m 0640 -o root -g sbui "$stage/web-password" /etc/sbui/web-password; fi
 if [[ ! -e /var/lib/sbui/clash_secret ]]; then install -m 0640 -o root -g sbui "$stage/clash_secret" /var/lib/sbui/clash_secret; fi
@@ -145,6 +151,10 @@ code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 3 "http:
 printf '%s\n' "$version" > "$stage/VERSION"
 install -m 0644 "$stage/VERSION" /opt/sbui/VERSION
 if (( ! update && enable_updates )); then systemctl enable --now sbui-update.timer; fi
+if (( legacy )); then
+    # The global generator skips the restart if the effective configuration is unchanged.
+    systemctl start sbui-apply.service
+fi
 echo "VPN Router $version: http://$SBUI_LISTEN:$SBUI_PORT/"
 echo "Read the generated login password with: sudo cat /etc/sbui/web-password"
 echo "Local backup: $backup"
