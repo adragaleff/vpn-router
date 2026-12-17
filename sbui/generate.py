@@ -21,7 +21,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I не кладёт каталог скрипта в sys.path
-import devices
+import state
 import vpnlib  # noqa: E402
 
 SB = os.environ.get("SBUI_SING_BOX", "/usr/local/bin/sing-box")
@@ -50,16 +50,8 @@ def dedup(items):
     return list(dict.fromkeys(items))
 
 
-def write_json(path, data, mode):
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
-
-
 def write_status(ok, message, services=None, domains=None, vpn=None):
-    devices.save(STATUS, {
+    state.save(STATUS, {
         "ok": ok,
         "message": message,
         "time": int(time.time()),
@@ -172,18 +164,16 @@ def main():
             base = json.load(f)
         with open(CATALOG) as f:
             catalog = json.load(f)
-        selection = devices.load(SELECTION, {"services": [], "custom_domains": []})
-        profiles = devices.read()
+        selection = state.load(SELECTION, {"services": [], "custom_domains": []})
         vpn = load_vpn()
     except (OSError, ValueError) as e:
         if check_only:
             sys.exit("ошибка: %s" % e)
         write_status(False, "Не применено: %s" % e)
-        return
+        return 1
 
     cfg, custom, chosen, domains = build(base, catalog, selection, vpn[:2] if vpn else None)
     summary = vpn[2] if vpn else None
-    devices.rule_sets(cfg, profiles)
 
     if check_only:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -200,36 +190,35 @@ def main():
     with open(CUSTOM) as f:
         current_custom = json.load(f)
     if current == cfg and current_custom == custom:
-        devices.report(profiles, True, "Применено")
         write_status(True, "Применено", chosen, domains, summary)
         return
 
     shutil.copy2(CONF, CONF + ".prev")
     shutil.copy2(CUSTOM, CUSTOM + ".prev")
-    write_json(CONF + ".new", cfg, 0o600)
+    state.save(CONF + ".new", cfg, 0o600)
 
     check = subprocess.run([SB, "check", "-c", CONF + ".new"], capture_output=True, text=True)
     if check.returncode != 0:
         os.remove(CONF + ".new")
-        devices.report(profiles, False, "Конфиг отклонён sing-box. Продолжают работать прежние правила.")
         write_status(False, "Конфиг не прошёл проверку, оставлен прежний: " + (check.stderr or check.stdout).strip()[-400:],
                      chosen, domains, summary)
-        return
+        return 1
 
     os.replace(CONF + ".new", CONF)
-    write_json(CUSTOM, custom, 0o644)
+    state.save(CUSTOM, custom, 0o644)
 
     if restart_ok():
-        devices.report(profiles, True, "Применено")
         write_status(True, "Применено", chosen, domains, summary)
         return
 
     os.replace(CONF + ".prev", CONF)
     os.replace(CUSTOM + ".prev", CUSTOM)
     restored = restart_ok()
-    devices.report(profiles, False, "Восстановлены прежние правила" if restored else "Прежний конфиг восстановлен, sing-box не запустился")
-    write_status(False, "sing-box не запустился с новыми настройками, вернул прежние. ", chosen, domains, summary)
+    message = ("sing-box не запустился с новыми настройками. Восстановлены прежние правила."
+               if restored else "Прежний конфиг восстановлен, sing-box не запустился.")
+    write_status(False, message, chosen, domains, summary)
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
