@@ -191,6 +191,11 @@ function refreshButton() {
   if (!waitingSince && (dirty() || vpnDirty())) setMsg("Есть несохранённые изменения", "warn");
 }
 
+function describeDelay(delay) {
+  if (delay == null) return "нет замера";
+  return delay > 0 ? delay + " мс" : "нет ответа";
+}
+
 function renderStatus(st) {
   const c = st.channels, box = $("status");
   lastChannels = c;
@@ -206,7 +211,7 @@ function renderStatus(st) {
   if (c.running) {
     for (const m of c.members) {
       const s = el("span", { className: "chan" });
-      const label = (m.name === c.active ? "● " : "○ ") + m.name + " — " + (m.delay ? m.delay + " мс" : "нет ответа");
+      const label = (m.name === c.active ? "● " : "○ ") + m.name + " — " + (describeDelay(m.delay));
       s.append(m.name === c.active ? el("b", { textContent: label }) : label);
       box.appendChild(s);
     }
@@ -239,7 +244,7 @@ function renderVpn() {
       (ob.transport ? " · " + ob.transport.type : "") + (ob.tls && ob.tls.reality ? " · reality" : "") }));
     if (tag in delays) {
       const d = delays[tag];
-      row.append(el("span", { className: "delay " + (d ? "ok" : "err"), textContent: d ? d + " мс" : "нет ответа" }));
+      row.append(el("span", { className: "delay " + (d == null ? "" : d > 0 ? "ok" : "err"), textContent: describeDelay(d) }));
     }
     if (vpn.mode === "select" && c.running && c.type === "Selector" && tag in delays && c.active !== tag && s.enabled) {
       const b = el("button", { className: "ghost", textContent: "Сделать активным" });
