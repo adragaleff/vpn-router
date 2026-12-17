@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for VPN Router releases
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

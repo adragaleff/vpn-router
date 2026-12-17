@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.env
+*.env
+*.pem
+*.key
+*.tar.gz
+*.db
+base.json
+config.json
+custom.json
+selection.json
+vpn.json
+devices*.json
+clash_secret
+web-password

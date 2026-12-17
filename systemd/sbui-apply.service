@@ -1,0 +1,7 @@
+[Unit]
+Description=Validate and apply VPN Router policies
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/sbui/runtime.env
+ExecStart=/usr/bin/python3 -I /opt/sbui/generate.py
