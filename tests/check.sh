@@ -16,4 +16,5 @@ assert len(re.findall(r'\bid="([^"]+)"', html)) == len(set(re.findall(r'\bid="([
 assert all(f'id="{key}"' in html for key in ["traffic-chart", "device-list", "device-editor", "vpncard", "custom"])
 print(re.search(r"<script>(.*?)</script>", html, re.DOTALL).group(1))
 PY
+SBUI_LAN=127.0.0.0/8 "$python_bin" tests/wildcard.py
 bash tests/update.sh

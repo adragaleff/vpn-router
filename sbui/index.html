@@ -168,7 +168,7 @@ input[type=text], textarea, #device-panel select { background: #1b2537; }
         <label>Индивидуальные правила
           <textarea id="device-rules" spellcheck="false" placeholder="PROXY example.org&#10;DIRECT =video.example.org"></textarea>
         </label>
-        <p class="hint">По одному правилу на строку. <code>example.org</code> включает поддомены, <code>=example.org</code> означает точное совпадение.</p>
+        <p class="hint">По одному правилу на строку. <code>example.org</code> включает поддомены, <code>=example.org</code> означает точное совпадение. <code>PROXY *</code> направляет остальные интернет-домены через VPN после проверки конкретных правил.</p>
         <label>Скопировать правила из <select id="device-copy"></select></label>
       </div>
       <p class="hint">Политика привязана к IPv4. Закрепите адрес в DHCP роутера.</p>

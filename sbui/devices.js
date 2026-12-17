@@ -129,7 +129,11 @@
       rules = element("rules").value.split("\n").map(line => line.trim()).filter(Boolean).map(line => {
         const match = /^(DIRECT|PROXY)\s+(=?)([^\s]+)$/i.exec(line);
         if (!match) throw new Error("Проверьте правило: " + line);
-        return {action: match[1].toUpperCase(), suffix: !match[2], domain: match[3]};
+        const action = match[1].toUpperCase();
+        if (match[3] === "*" && (action !== "PROXY" || match[2])) {
+          throw new Error("Для всех интернет-доменов используйте PROXY *");
+        }
+        return {action, suffix: !match[2], domain: match[3]};
       });
     } catch (error) {
       return message(error.message);

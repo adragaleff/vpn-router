@@ -20,6 +20,8 @@ RESERVED = {str(LAN.network_address), str(LAN.broadcast_address),
             os.environ.get("SBUI_LISTEN", "127.0.0.1"), os.environ.get("SBUI_GATEWAY")}
 MODES = ("GLOBAL", "CUSTOM", "DIRECT", "FULL VPN")
 MAC = re.compile(r"(?:[a-f0-9]{2}:){5}[a-f0-9]{2}")
+LOCAL_SUFFIXES = ["arpa", "home", "internal", "lan", "local", "localhost", "onion", "test", "invalid", "example"]
+PUBLIC_DOMAIN_PATTERN = r"^.+\.[a-z][a-z0-9-]+\.?$"
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 FULL_VPN = ("Требуется интеграция с основным роутером: PBR по источнику, "
             "обработка IPv6, перехват DNS и проверка fail-open/fail-closed.")
@@ -89,12 +91,19 @@ def validate(data):
         for rule in rules:
             if not isinstance(rule, dict) or rule.get("action") not in ("DIRECT", "PROXY") or type(rule.get("suffix")) is not bool:
                 raise ValueError("Неверное доменное правило")
-            domain = domain_name(rule.get("domain"))
-            key = domain, rule["suffix"]
+            value = rule.get("domain")
+            suffix = rule["suffix"]
+            if isinstance(value, str) and value.strip() == "*":
+                if rule["action"] != "PROXY":
+                    raise ValueError("Для * разрешено только действие PROXY")
+                domain, suffix = "*", True
+            else:
+                domain = domain_name(value)
+            key = domain, suffix
             if key in keys:
                 raise ValueError("Повтор правила для " + domain)
             keys.add(key)
-            normalized.append({"domain": domain, "suffix": rule["suffix"], "action": rule["action"]})
+            normalized.append({"domain": domain, "suffix": suffix, "action": rule["action"]})
         ips.add(ip)
         result.append(dict(ip=ip, mac=mac, name=name, mode=mode, inherit=inherit, rules=normalized))
     return {"devices": result}
@@ -161,6 +170,13 @@ def update(body, rollback=False):
         return revision(target)
 
 
+def public_domain_rule(source, action):
+    return {"type": "logical", "mode": "and",
+            "rules": [source, {"domain_regex": [PUBLIC_DOMAIN_PATTERN]},
+                      {"domain_suffix": LOCAL_SUFFIXES, "invert": True}],
+            **action}
+
+
 def rule_sets(config, profiles):
     dns = []
     routes = []
@@ -172,7 +188,8 @@ def rule_sets(config, profiles):
         dns_src = {**src, "inbound": ["dns-in"]}
         tun_src = {**src, "inbound": ["tun-in"]}
         if entry["mode"] == "CUSTOM":
-            ordered = sorted(entry["rules"], key=lambda x: (-x["domain"].count("."), x["suffix"]))
+            ordered = sorted((rule for rule in entry["rules"] if rule["domain"] != "*"),
+                             key=lambda rule: (-rule["domain"].count("."), rule["suffix"]))
             for rule in ordered:
                 domain = {"domain_suffix" if rule["suffix"] else "domain": [rule["domain"]]}
                 if rule["action"] == "PROXY":
@@ -185,6 +202,15 @@ def rule_sets(config, profiles):
                 else:
                     dns.append({**dns_src, **domain, "server": dns_final, "rewrite_ttl": 60})
                     routes.append({**tun_src, **domain, "outbound": "direct"})
+            if any(rule["domain"] == "*" for rule in entry["rules"]):
+                dns.append(public_domain_rule({**dns_src, "query_type": ["HTTPS", "SVCB"]},
+                                              {"action": "predefined", "rcode": "NOERROR"}))
+                dns.append(public_domain_rule({**dns_src, "query_type": ["A", "AAAA"]},
+                                              {"server": "dns-fake", "rewrite_ttl": 60}))
+                dns.append(public_domain_rule(dns_src, {"server": "dns-remote"}))
+                routes.append(public_domain_rule({**tun_src, "network": "udp", "port": 443},
+                                                 {"action": "reject"}))
+                routes.append(public_domain_rule(tun_src, {"outbound": "proxy"}))
             if entry["inherit"]:
                 continue
         dns.append({**dns_src, "server": dns_final, "rewrite_ttl": 60})
