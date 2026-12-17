@@ -16,4 +16,19 @@ assert len(re.findall(r'\bid="([^"]+)"', html)) == len(set(re.findall(r'\bid="([
 assert all(f'id="{key}"' in html for key in ["traffic-chart", "device-list", "device-editor", "vpncard", "custom"])
 print(re.search(r"<script>(.*?)</script>", html, re.DOTALL).group(1))
 PY
+"$python_bin" - <<'PY'
+from io import BytesIO
+import sys
+from unittest.mock import Mock
+
+sys.path.insert(0, "sbui")
+from app import Handler
+
+handler = Mock(wfile=BytesIO())
+Handler.send(handler, 200, b"")
+headers = dict(call.args for call in handler.send_header.call_args_list)
+policy = dict((parts[0], parts[1:]) for rule in headers["Content-Security-Policy"].split(";")
+              if (parts := rule.split()))
+assert "'self'" in policy["script-src"], "The device and traffic scripts are served from this origin"
+PY
 bash tests/update.sh
